@@ -11,6 +11,13 @@ export struct KeyItem {
     bad: bool,
 }
 
+export struct AppItem {
+    name: string,
+    icon: image,
+    on: bool,
+    playing: bool,
+}
+
 export struct DeviceItem {
     name: string,
     sub: string,
@@ -51,6 +58,22 @@ export global AppState {
     in-out property <bool> hold-state;
     in-out property <string> version;
 
+    in-out property <int> cable-state;
+    in-out property <bool> engine-on;
+    in-out property <bool> voice-on;
+    in-out property <bool> monitor;
+    in-out property <bool> apps-on;
+    in-out property <bool> make-default: true;
+    in-out property <int> apps-mode;
+    in-out property <int> preset;
+    in-out property <float> apps-vol: 0.7;
+    in-out property <float> pitch;
+    in-out property <float> formant;
+    in-out property <float> breath;
+    in-out property <float> tone;
+    in-out property <[string]> presets;
+    in-out property <[AppItem]> apps;
+
     callback toggle-mic();
     callback pick-device(int);
     callback pick-lang(int);
@@ -62,6 +85,11 @@ export global AppState {
     callback reset-overlay();
     callback open-taskbar-settings();
     callback quit();
+    callback install-cable();
+    callback open-cable-page();
+    callback pick-preset(int);
+    callback toggle-app(int);
+    callback refresh-apps();
 }
 
 global T {
@@ -314,6 +342,8 @@ component SliderRow inherits Rectangle {
     in property <float> minimum: 0.2;
     in property <float> maximum: 1.0;
     in-out property <float> value;
+    in property <string> label;
+    in property <bool> centered;
     callback changed(float);
     height: 50px;
     property <length> track-x: 24px + 120px;
@@ -337,8 +367,9 @@ component SliderRow inherits Rectangle {
         border-radius: 2px;
         background: T.card;
         Rectangle {
-            x: 0;
-            width: parent.width * root.frac;
+            property <float> from: root.centered ? (0 - root.minimum) / (root.maximum - root.minimum) : 0;
+            x: parent.width * min(self.from, root.frac);
+            width: parent.width * abs(root.frac - self.from);
             height: parent.height;
             border-radius: 2px;
             background: T.accent;
@@ -356,7 +387,7 @@ component SliderRow inherits Rectangle {
         x: root.width - 24px - 40px;
         width: 40px;
         height: root.height;
-        text: round(root.value * 100) + "%";
+        text: root.label != "" ? root.label : round(root.value * 100) + "%";
         color: T.dim;
         font-size: 12.5px;
         horizontal-alignment: right;
@@ -553,20 +584,21 @@ component Nav inherits Rectangle {
         height: 1px;
         background: T.line;
     }
-    for ic[i] in [
-        @image-url("../assets/icons/home.svg"),
-        @image-url("../assets/icons/overlay.svg"),
-        @image-url("../assets/icons/keys.svg"),
-        @image-url("../assets/icons/gear.svg"),
+    for it[i] in [
+        { ic: @image-url("../assets/icons/home.svg"), p: 0 },
+        { ic: @image-url("../assets/icons/voice.svg"), p: 4 },
+        { ic: @image-url("../assets/icons/overlay.svg"), p: 1 },
+        { ic: @image-url("../assets/icons/keys.svg"), p: 2 },
+        { ic: @image-url("../assets/icons/gear.svg"), p: 3 },
     ]: Rectangle {
-        x: 34px + i * (root.width - 68px) / 4;
-        width: (root.width - 68px) / 4;
+        x: 26px + i * (root.width - 52px) / 5;
+        width: (root.width - 52px) / 5;
         height: root.height;
         Icon {
             width: 24px;
             height: 24px;
-            source: ic;
-            tint: AppState.page == i ? T.accent : na.has-hover ? T.text : T.dim;
+            source: it.ic;
+            tint: AppState.page == it.p ? T.accent : na.has-hover ? T.text : T.dim;
             animate tint { duration: 150ms; }
         }
         na := TouchArea {
@@ -575,7 +607,7 @@ component Nav inherits Rectangle {
                 Tip.shown = false;
                 AppState.picker-open = false;
                 AppState.lang-open = false;
-                AppState.page = i;
+                AppState.page = it.p;
             }
         }
     }
@@ -925,6 +957,262 @@ component SettingsPage inherits Rectangle {
     }
 }
 
+component Chip inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: 32px;
+    border-radius: 9px;
+    background: root.active ? #2d2620 : cta.has-hover ? T.card-hover : T.card;
+    border-width: root.active ? 1px : 0px;
+    border-color: T.accent;
+    animate background { duration: 120ms; }
+    Text {
+        width: parent.width - 8px;
+        text: root.text;
+        color: root.active ? T.accent : T.text;
+        font-size: 12.5px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    cta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component AppRow inherits Rectangle {
+    in property <AppItem> item;
+    callback toggled();
+    height: 46px;
+    Image {
+        x: 24px;
+        y: (root.height - self.height) / 2;
+        width: 22px;
+        height: 22px;
+        source: root.item.icon;
+        image-fit: contain;
+        opacity: root.item.playing ? 1 : 0.45;
+    }
+    Text {
+        x: 58px;
+        y: root.item.playing ? (root.height - self.height) / 2 : 6px;
+        width: root.width - 58px - 24px - 56px;
+        text: root.item.name;
+        color: root.item.playing ? T.text : T.dim;
+        font-size: 14px;
+        overflow: elide;
+    }
+    if !root.item.playing: Text {
+        x: 58px;
+        y: 25px;
+        text: Tr.quiet;
+        color: T.faint;
+        font-size: 11.5px;
+    }
+    Switch {
+        x: root.width - 24px - self.width;
+        y: (root.height - self.height) / 2;
+        checked: root.item.on;
+        toggled(v) => { root.toggled(); }
+    }
+}
+
+component SoundPage inherits Rectangle {
+    property <bool> ready: AppState.cable-state == 3;
+    property <length> chip-w: (root.width - 48px - 3 * 8px) / 4;
+    PageTitle { text: Tr.sound-page; }
+    Flickable {
+        y: 66px;
+        height: root.height - 66px;
+        content-height: lay.preferred-height + 24px;
+        lay := VerticalLayout {
+            alignment: start;
+            if !root.ready: Rectangle {
+                height: 150px;
+                Rectangle {
+                    x: 24px;
+                    width: parent.width - 48px;
+                    height: parent.height - 12px;
+                    border-radius: 14px;
+                    background: T.card;
+                    Text {
+                        x: 16px;
+                        y: 14px;
+                        text: Tr.cable-title;
+                        color: T.text;
+                        font-size: 15px;
+                        font-weight: 600;
+                    }
+                    Text {
+                        x: 16px;
+                        y: 40px;
+                        width: parent.width - 32px;
+                        wrap: word-wrap;
+                        font-size: 12.5px;
+                        color: AppState.cable-state == 4 ? T.mute : T.dim;
+                        text: AppState.cable-state == 1 ? Tr.cable-downloading
+                            : AppState.cable-state == 2 ? Tr.cable-installing
+                            : AppState.cable-state == 4 ? Tr.cable-failed
+                            : AppState.cable-state == 5 ? Tr.cable-cancelled
+                            : AppState.cable-state == 6 ? Tr.cable-reboot
+                            : Tr.cable-text;
+                    }
+                    if AppState.cable-state != 1 && AppState.cable-state != 2: Button {
+                        x: 16px;
+                        y: parent.height - self.height - 14px;
+                        text: Tr.cable-install;
+                        fg: T.accent;
+                        clicked => { AppState.install-cable(); }
+                    }
+                    Button {
+                        x: parent.width - self.width - 16px;
+                        y: parent.height - self.height - 14px;
+                        text: Tr.cable-site;
+                        clicked => { AppState.open-cable-page(); }
+                    }
+                }
+            }
+
+            SwitchRow {
+                title: Tr.voice-changer;
+                hint: Tr.voice-hint;
+                checked <=> AppState.voice-on;
+                opacity: root.ready ? 1 : 0.4;
+                toggled(v) => {
+                    if (!root.ready) {
+                        AppState.voice-on = false;
+                        return;
+                    }
+                    AppState.set-bool("voice-on", v);
+                }
+            }
+            Rectangle {
+                height: 2 * 32px + 8px + 10px;
+                for name[i] in AppState.presets: Chip {
+                    x: 24px + mod(i, 4) * (root.chip-w + 8px);
+                    y: floor(i / 4) * 40px + 2px;
+                    width: root.chip-w;
+                    text: name;
+                    active: AppState.preset == i;
+                    clicked => { AppState.pick-preset(i); }
+                }
+                Chip {
+                    x: 24px + 3 * (root.chip-w + 8px);
+                    y: 42px;
+                    width: root.chip-w;
+                    text: Tr.custom;
+                    active: AppState.preset < 0;
+                }
+            }
+            SliderRow {
+                title: Tr.pitch;
+                hint: Tr.pitch-hint;
+                minimum: -12;
+                maximum: 12;
+                centered: true;
+                value <=> AppState.pitch;
+                label: (AppState.pitch > 0 ? "+" : "") + round(AppState.pitch * 2) / 2;
+                changed(v) => { AppState.set-float("pitch", v); }
+            }
+            SliderRow {
+                title: Tr.formant;
+                hint: Tr.formant-hint;
+                minimum: -8;
+                maximum: 8;
+                centered: true;
+                value <=> AppState.formant;
+                label: (AppState.formant > 0 ? "+" : "") + round(AppState.formant * 4) / 4;
+                changed(v) => { AppState.set-float("formant", v); }
+            }
+            SliderRow {
+                title: Tr.breath;
+                hint: Tr.breath-hint;
+                minimum: 0;
+                maximum: 1;
+                value <=> AppState.breath;
+                changed(v) => { AppState.set-float("breath", v); }
+            }
+            SliderRow {
+                title: Tr.brightness;
+                minimum: -1;
+                maximum: 1;
+                centered: true;
+                value <=> AppState.tone;
+                label: (AppState.tone > 0 ? "+" : "") + round(AppState.tone * 100);
+                changed(v) => { AppState.set-float("tone", v); }
+            }
+            SwitchRow {
+                title: Tr.monitor;
+                hint: Tr.monitor-hint;
+                checked <=> AppState.monitor;
+                toggled(v) => { AppState.set-bool("monitor", v); }
+            }
+
+            Rectangle { height: 10px; }
+            SwitchRow {
+                title: Tr.apps-to-mic;
+                hint: Tr.apps-hint;
+                checked <=> AppState.apps-on;
+                opacity: root.ready ? 1 : 0.4;
+                toggled(v) => {
+                    if (!root.ready) {
+                        AppState.apps-on = false;
+                        return;
+                    }
+                    AppState.set-bool("apps-on", v);
+                }
+            }
+            SegRow {
+                title: Tr.apps-mode;
+                hint: Tr.apps-mode-hint;
+                options: [Tr.opt-picked, Tr.opt-all-sound];
+                seg-width: 84px;
+                index <=> AppState.apps-mode;
+                changed(i) => { AppState.set-int("apps-mode", i); }
+            }
+            if AppState.apps-mode == 0 && AppState.apps.length == 0: Rectangle {
+                height: 40px;
+                Text {
+                    x: 24px;
+                    text: Tr.apps-empty;
+                    color: T.faint;
+                    font-size: 12.5px;
+                }
+            }
+            if AppState.apps-mode == 0: VerticalLayout {
+                for a[i] in AppState.apps: AppRow {
+                    item: a;
+                    toggled => { AppState.toggle-app(i); }
+                }
+            }
+            SliderRow {
+                title: Tr.apps-vol;
+                minimum: 0;
+                maximum: 2;
+                value <=> AppState.apps-vol;
+                changed(v) => { AppState.set-float("apps-vol", v); }
+            }
+            SwitchRow {
+                title: Tr.make-default;
+                hint: Tr.make-default-hint;
+                checked <=> AppState.make-default;
+                toggled(v) => { AppState.set-bool("make-default", v); }
+            }
+            Rectangle {
+                height: cap.preferred-height + 16px;
+                cap := Caption {
+                    y: 8px;
+                    width: parent.width - 48px;
+                    wrap: word-wrap;
+                    text: Tr.sound-help;
+                }
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     title: "Hush";
     icon: @image-url("../assets/app.png");
@@ -938,6 +1226,9 @@ export component AppWindow inherits Window {
     property <int> current-page: AppState.page;
     changed current-page => {
         Tip.shown = false;
+        if (self.current-page == 4) {
+            AppState.refresh-apps();
+        }
     }
 
     if AppState.page == 0: Home {
@@ -956,6 +1247,11 @@ export component AppWindow inherits Window {
         height: root.page-h;
     }
     if AppState.page == 3: SettingsPage {
+        y: 0;
+        width: root.width;
+        height: root.page-h;
+    }
+    if AppState.page == 4: SoundPage {
         y: 0;
         width: root.width;
         height: root.page-h;

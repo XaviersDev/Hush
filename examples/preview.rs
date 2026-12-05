@@ -141,4 +141,30 @@ fn main() {
     hover(&win, 5.0, 5.0);
     s.set_lang_open(true);
     shot(&win, &dir, "7_langs");
+    s.set_lang_open(false);
+
+    // sound page
+    let presets = [i18n::k::PRESET_0, i18n::k::PRESET_1, i18n::k::PRESET_2, i18n::k::PRESET_3, i18n::k::PRESET_4, i18n::k::PRESET_5, i18n::k::PRESET_6];
+    s.set_presets(ModelRc::new(VecModel::from(presets.iter().map(|p| SharedString::from(i18n::tr(*p))).collect::<Vec<_>>())));
+    let p = voice::preset(0);
+    s.set_pitch(p.pitch);
+    s.set_formant(p.formant);
+    s.set_breath(p.breath);
+    s.set_tone(p.tone);
+    s.set_preset(0);
+    s.set_page(4);
+    s.set_cable_state(0);
+    shot(&win, &dir, "8_sound_nocable");
+    s.set_cable_state(3);
+    s.set_voice_on(true);
+    s.set_apps_on(true);
+    let ic = img(icons::render_app((22.0 * scale) as u32));
+    let apps = vec![
+        AppItem { name: "Spotify".into(), icon: ic.clone(), on: true, playing: true },
+        AppItem { name: "Google Chrome".into(), icon: ic.clone(), on: false, playing: true },
+        AppItem { name: "Counter-Strike 2".into(), icon: ic.clone(), on: false, playing: true },
+        AppItem { name: "vlc".into(), icon: Image::default(), on: true, playing: false },
+    ];
+    s.set_apps(ModelRc::new(VecModel::from(apps)));
+    shot(&win, &dir, "9_sound");
 }

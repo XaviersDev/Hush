@@ -1,13 +1,16 @@
+mod apps;
 mod audio;
+mod cable;
+mod engine;
 mod input;
 mod overlay;
 pub mod sys;
 mod tray;
 
 use crate::config::{self, Config, Target};
-use crate::keys::{self, Binding, ACTIONS, A_LOCK, A_MENU, A_OVERLAY, A_PTT, A_TOGGLE, A_WINDOW};
+use crate::keys::{self, Binding, ACTIONS, A_APPS, A_LOCK, A_MENU, A_OVERLAY, A_PTT, A_TOGGLE, A_VOICE, A_WINDOW};
 use crate::i18n::{self, k, tr};
-use crate::{icons, AppState, AppWindow, DeviceItem, KeyItem};
+use crate::{icons, voice, AppItem, AppState, AppWindow, DeviceItem, KeyItem};
 use slint::winit_030::{winit, WinitWindowAccessor};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 use std::cell::{Cell, RefCell};
@@ -26,6 +29,8 @@ const T_PTT_RELEASE: usize = 3;
 const T_DEVICES: usize = 4;
 const T_RECORD: usize = 5;
 const T_SAVE: usize = 6;
+const T_DISPLAY: usize = 7;
+const T_CABLE: usize = 8;
 
 const M_TOGGLE: usize = 10;
 const M_OVERLAY: usize = 11;
@@ -33,6 +38,9 @@ const M_LOCK: usize = 12;
 const M_OPEN: usize = 13;
 const M_QUIT: usize = 14;
 const M_HIDE_OVERLAY: usize = 15;
+const M_VOICE: usize = 16;
+const M_APPS: usize = 17;
+const M_MIC_USER: usize = 100;
 
 static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 
@@ -66,6 +74,13 @@ pub enum Cmd {
     TaskbarCreated,
     DisplayChanged,
     SaveNow,
+    Cable(usize),
+    Engine,
+    InstallCable,
+    CablePage,
+    Preset(usize),
+    ToggleApp(usize),
+    RefreshApps,
 }
 
 enum Menu {
@@ -96,6 +111,13 @@ pub fn dispatch(c: Cmd) {
         if let Some(Some(menu)) = with_app(|a| a.handle(c)) {
             let Some((host, items)) = with_app(|a| (a.host, a.menu_items(&menu))) else { continue };
             let id = tray::popup(host, &items);
+            for it in &items {
+                if let Some(b) = it.icon {
+                    unsafe {
+                        let _ = windows::Win32::Graphics::Gdi::DeleteObject(b.into());
+                    }
+                }
+            }
             if id != 0 {
                 with_app(|a| a.menu_command(id));
             }
@@ -118,6 +140,8 @@ unsafe extern "system" fn host_proc(h: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -
         WM_REC_CANCEL => Cmd::RecordCancel,
         WM_REC_CLEAR => Cmd::RecordClear,
         WM_EXIT => Cmd::Exit(wp.0 == 1),
+        WM_CABLE => Cmd::Cable(wp.0),
+        WM_ENGINE => Cmd::Engine,
         WM_DISPLAYCHANGE => Cmd::DisplayChanged,
         WM_SETTINGCHANGE if wp.0 == SPI_SETWORKAREA.0 as usize => Cmd::DisplayChanged,
         WM_QUERYENDSESSION => {
@@ -222,6 +246,14 @@ struct App {
     window_styled: bool,
     targets: Vec<Target>,
     ticks: u32,
+    engine: engine::Engine,
+    cable_in: Option<String>,
+    cable_out: Option<String>,
+    /// 0 idle, else a cable::ST_* code
+    cable_status: usize,
+    dev_sig: String,
+    app_list: Vec<String>,
+    icon_cache: std::collections::HashMap<String, Option<Image>>,
 }
 
 impl App {
@@ -285,11 +317,29 @@ impl App {
             Cmd::SetBool(k, v) => self.set_bool(&k, v),
             Cmd::SetInt(k, v) => self.set_int(&k, v),
             Cmd::SetFloat(k, v) => {
-                if k == "ov-opacity" {
-                    self.cfg.overlay.opacity = v.clamp(0.2, 1.0);
-                    self.apply_overlay();
-                    self.save_later();
+                let st = &mut self.cfg.studio;
+                match k.as_str() {
+                    "ov-opacity" => {
+                        self.cfg.overlay.opacity = v.clamp(0.2, 1.0);
+                        self.apply_overlay();
+                    }
+                    "pitch" | "formant" | "breath" | "tone" => {
+                        match k.as_str() {
+                            "pitch" => st.pitch = (v * 2.0).round() / 2.0,
+                            "formant" => st.formant = (v * 4.0).round() / 4.0,
+                            "breath" => st.breath = v.clamp(0.0, 1.0),
+                            _ => st.tone = v.clamp(-1.0, 1.0),
+                        }
+                        st.preset = -1;
+                        self.apply_sound();
+                    }
+                    "apps-vol" => {
+                        st.apps_vol = v.clamp(0.0, 2.0);
+                        self.apply_sound();
+                    }
+                    _ => return None,
                 }
+                self.save_later();
             }
             Cmd::RecordKey(i) => {
                 if self.recording == Some(i) {
@@ -332,8 +382,9 @@ impl App {
                 }
             }
             Cmd::ResetOverlay => {
-                self.overlay.reset();
-                self.overlay_moved();
+                self.cfg.overlay.placed = false;
+                self.overlay.place(&self.cfg.overlay);
+                self.save_later();
                 self.apply_overlay();
             }
             Cmd::TaskbarSettings => open_url("ms-settings:taskbar"),
@@ -342,11 +393,61 @@ impl App {
                 self.tray.update(self.muted, self.has_mic);
             }
             Cmd::DisplayChanged => {
-                if self.overlay.fix_position() {
-                    self.overlay_moved();
-                }
+                // place now, and once more after the mode switch settles
+                self.overlay.place(&self.cfg.overlay);
+                set_timer(self.host, T_DISPLAY, 500);
             }
             Cmd::SaveNow => config::save(&self.cfg),
+            Cmd::Cable(st) => {
+                self.cable_status = st;
+                if st == cable::ST_DONE || st == cable::ST_FAILED || st == cable::ST_CANCELLED {
+                    self.check_cable();
+                    self.apply_sound();
+                    if st == cable::ST_DONE && self.cable_in.is_none() {
+                        // driver needs a moment, look again
+                        set_timer(self.host, T_CABLE, 3000);
+                    }
+                }
+                self.publish_sound();
+            }
+            Cmd::Engine => self.publish_sound(),
+            Cmd::InstallCable => {
+                if !cable::busy() {
+                    cable::install();
+                }
+            }
+            Cmd::CablePage => open_url(cable::PAGE),
+            Cmd::Preset(i) => {
+                let p = voice::preset(i.min(voice::PRESET_COUNT - 1));
+                let v = &mut self.cfg.studio;
+                v.preset = i as i32;
+                v.pitch = p.pitch;
+                v.formant = p.formant;
+                v.breath = p.breath;
+                v.tone = p.tone;
+                v.fx = match p.fx {
+                    voice::Fx::None => 0,
+                    voice::Fx::Robot => 1,
+                    voice::Fx::Demon => 2,
+                    voice::Fx::Radio => 3,
+                };
+                self.apply_sound();
+                self.save_later();
+            }
+            Cmd::ToggleApp(i) => {
+                if let Some(exe) = self.app_list.get(i).cloned() {
+                    let list = &mut self.cfg.studio.apps;
+                    if let Some(pos) = list.iter().position(|e| *e == exe) {
+                        list.remove(pos);
+                    } else {
+                        list.push(exe);
+                    }
+                    self.apply_sound();
+                    self.refresh_apps();
+                    self.save_later();
+                }
+            }
+            Cmd::RefreshApps => self.refresh_apps(),
         }
         None
     }
@@ -374,6 +475,7 @@ impl App {
         if self.has_mic {
             self.want = Some(self.muted);
         }
+        self.apply_sound();
         self.publish_settings();
         self.publish_keys();
         self.tray.add();
@@ -403,6 +505,7 @@ impl App {
             self.tray.update(muted, has);
             self.overlay.set_muted(muted);
             self.overlay.set_visible(self.overlay_visible());
+            self.engine.update(self.engine_settings());
         }
     }
 
@@ -449,6 +552,7 @@ impl App {
             return;
         };
         a.refresh(&self.cfg.target);
+        let sig: String = a.devices.iter().map(|d| d.id.as_str()).collect::<Vec<_>>().join("|");
         if !first {
             if let (Some(w), Some(cur)) = (self.want, a.muted()) {
                 if w != cur {
@@ -458,6 +562,15 @@ impl App {
         }
         self.publish_devices();
         self.read_state();
+        self.check_cable();
+        let sig = sig + &self.cable_in.clone().unwrap_or_default();
+        if sig != self.dev_sig {
+            self.dev_sig = sig;
+            if !first {
+                self.engine.restart();
+                self.apply_sound();
+            }
+        }
         // force a UI sync on the first pass
         if first {
             let s = self.ui.global::<AppState>();
@@ -533,6 +646,9 @@ impl App {
         s.set_lang_name(i18n::LANGS[cur].name.into());
         let names: Vec<SharedString> = (0..icons::STYLE_COUNT).map(|i| SharedString::from(icons::style_name(i))).collect();
         s.set_style_names(ModelRc::new(VecModel::from(names)));
+        let presets = [k::PRESET_0, k::PRESET_1, k::PRESET_2, k::PRESET_3, k::PRESET_4, k::PRESET_5, k::PRESET_6];
+        let names: Vec<SharedString> = presets.iter().take(voice::PRESET_COUNT).map(|p| SharedString::from(tr(*p))).collect();
+        s.set_presets(ModelRc::new(VecModel::from(names)));
     }
 
     fn apply_lang(&mut self) {
@@ -567,6 +683,8 @@ impl App {
             }
             A_WINDOW => self.toggle_window(),
             A_MENU => return Some(Menu::Tray),
+            A_VOICE => self.set_bool("voice-on", !self.cfg.studio.voice_on),
+            A_APPS => self.set_bool("apps-on", !self.cfg.studio.apps_on),
             _ => {}
         }
         None
@@ -594,6 +712,13 @@ impl App {
         match id {
             T_TOPMOST => {
                 self.overlay.keep_on_top();
+                if self.window_shown && self.ui.global::<AppState>().get_page() == 4 {
+                    self.refresh_apps();
+                }
+                if !self.overlay.dragging() {
+                    // Windows or a game may shove it around after a mode switch
+                    self.overlay.place(&self.cfg.overlay);
+                }
                 self.ticks = self.ticks.wrapping_add(1);
                 if self.ticks % 5 == 0 && self.audio.as_ref().is_some_and(|a| !a.healthy()) {
                     // audio service restarted or endpoints went stale
@@ -621,6 +746,15 @@ impl App {
                 self.refresh_devices(false);
             }
             T_RECORD => self.stop_recording(),
+            T_CABLE => {
+                kill_timer(self.host, T_CABLE);
+                self.check_cable();
+                self.apply_sound();
+            }
+            T_DISPLAY => {
+                kill_timer(self.host, T_DISPLAY);
+                self.overlay.place(&self.cfg.overlay);
+            }
             T_SAVE => {
                 kill_timer(self.host, T_SAVE);
                 config::save(&self.cfg);
@@ -703,6 +837,19 @@ impl App {
                     self.want = Some(self.muted);
                 }
             }
+            "voice-on" | "apps-on" | "monitor" | "make-default" => {
+                let st = &mut self.cfg.studio;
+                match k {
+                    "voice-on" => st.voice_on = v,
+                    "apps-on" => st.apps_on = v,
+                    "monitor" => st.monitor = v,
+                    _ => st.make_default = v,
+                }
+                self.apply_sound();
+                if k == "apps-on" && v {
+                    self.refresh_apps();
+                }
+            }
             _ => return,
         }
         if k.starts_with("ov-") {
@@ -717,6 +864,11 @@ impl App {
             "ov-click" => self.cfg.overlay.click = v.clamp(0, 3) as u8,
             "ov-show" => self.cfg.overlay.show_when = v.clamp(0, 2) as u8,
             "tray-click" => self.cfg.tray_click = v.clamp(0, 1) as u8,
+            "apps-mode" => {
+                self.cfg.studio.apps_mode = v.clamp(0, 1) as u8;
+                self.apply_sound();
+                self.refresh_apps();
+            }
             "tray-style" => {
                 self.cfg.tray_style = v.clamp(0, 1) as u8;
                 self.tray.set_style(self.cfg.tray_style);
@@ -757,6 +909,7 @@ impl App {
         o.y = self.overlay.y;
         o.size = self.overlay.size;
         o.placed = true;
+        (o.monitor, o.fx, o.fy) = self.overlay.anchor();
         self.save_later();
     }
 
@@ -809,8 +962,140 @@ impl App {
     }
 
     fn quit(&mut self) {
+        self.engine.stop();
+        self.sync_default(false);
         config::save(&self.cfg);
         let _ = slint::quit_event_loop();
+    }
+
+    // sound: voice changer and app audio through VB-CABLE
+
+    fn enumerator() -> Option<windows::Win32::Media::Audio::IMMDeviceEnumerator> {
+        unsafe { CoCreateInstance(&windows::Win32::Media::Audio::MMDeviceEnumerator, None, CLSCTX_ALL).ok() }
+    }
+
+    fn check_cable(&mut self) {
+        let Some(en) = Self::enumerator() else { return };
+        let (i, o) = engine::find_cable(&en);
+        self.cable_in = i;
+        self.cable_out = o;
+    }
+
+    fn engine_settings(&self) -> engine::Settings {
+        let v = &self.cfg.studio;
+        let cable = self.cable_in.is_some();
+        engine::Settings {
+            voice_on: v.voice_on && cable,
+            voice: v.params(),
+            apps_on: v.apps_on && cable,
+            apps_mode: v.apps_mode,
+            apps: v.apps.clone(),
+            apps_vol: v.apps_vol,
+            monitor: v.monitor,
+            muted: self.muted && self.has_mic,
+            source: (!v.prev_mic.is_empty()).then(|| v.prev_mic.clone()),
+        }
+    }
+
+    fn apply_sound(&mut self) {
+        let s = self.engine_settings();
+        let active = s.active();
+        self.engine.update(s);
+        self.sync_default(active);
+        self.publish_sound();
+    }
+
+    /// While the virtual mic is in use make it the Windows default, so
+    /// Discord and games pick it up on their own. Put the old one back after.
+    fn sync_default(&mut self, active: bool) {
+        let Some(out) = self.cable_out.clone() else { return };
+        let Some(en) = Self::enumerator() else { return };
+        let cur = engine::default_id(&en, windows::Win32::Media::Audio::eCapture);
+        let v = &mut self.cfg.studio;
+        if active && v.make_default {
+            if cur.as_deref() != Some(out.as_str()) {
+                if let Some(c) = cur {
+                    v.prev_mic = c;
+                }
+                if cable::set_default(&out) {
+                    v.switched = true;
+                }
+                self.save_later();
+            }
+        } else if v.switched {
+            if !v.prev_mic.is_empty() && cur.as_deref() == Some(out.as_str()) {
+                cable::set_default(&v.prev_mic);
+            }
+            v.switched = false;
+            self.save_later();
+        }
+    }
+
+    fn publish_sound(&self) {
+        let s = self.ui.global::<AppState>();
+        let v = &self.cfg.studio;
+        // 0 missing, 1 downloading, 2 installing, 3 ready, 4 failed,
+        // 5 cancelled, 6 installed but not showing up yet
+        let st = match self.cable_status {
+            cable::ST_DOWNLOAD => 1,
+            cable::ST_INSTALL => 2,
+            _ if self.cable_in.is_some() => 3,
+            cable::ST_FAILED => 4,
+            cable::ST_CANCELLED => 5,
+            cable::ST_DONE => 6,
+            _ => 0,
+        };
+        s.set_cable_state(st);
+        s.set_voice_on(v.voice_on);
+        s.set_monitor(v.monitor);
+        s.set_apps_on(v.apps_on);
+        s.set_apps_mode(v.apps_mode as i32);
+        s.set_apps_vol(v.apps_vol);
+        s.set_make_default(v.make_default);
+        s.set_preset(v.preset);
+        s.set_pitch(v.pitch);
+        s.set_formant(v.formant);
+        s.set_breath(v.breath);
+        s.set_tone(v.tone);
+        s.set_engine_on(self.engine.running());
+    }
+
+    fn app_icon(&mut self, path: &str) -> Option<Image> {
+        if let Some(i) = self.icon_cache.get(path) {
+            return i.clone();
+        }
+        let img = apps::icon_rgba(path, true).map(|(w, h, px)| {
+            let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, w, h);
+            Image::from_rgba8(buf)
+        });
+        self.icon_cache.insert(path.to_string(), img.clone());
+        img
+    }
+
+    fn refresh_apps(&mut self) {
+        let Some(en) = Self::enumerator() else { return };
+        let mut list = apps::playing(&en, false);
+        list.retain(|a| !apps::is_voice_chat(&a.exe));
+        list.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        list.dedup_by(|a, b| a.exe == b.exe);
+        let mut items = Vec::new();
+        let mut exes = Vec::new();
+        for a in &list {
+            let icon = self.app_icon(&a.path).unwrap_or_default();
+            items.push(AppItem { name: a.name.clone().into(), icon, on: self.cfg.studio.apps.contains(&a.exe), playing: true });
+            exes.push(a.exe.clone());
+        }
+        // picked earlier but quiet now
+        for exe in self.cfg.studio.apps.clone() {
+            if !exes.contains(&exe) {
+                let name = exe.strip_suffix(".exe").unwrap_or(&exe).to_string();
+                items.push(AppItem { name: name.into(), icon: Image::default(), on: true, playing: false });
+                exes.push(exe);
+            }
+        }
+        self.app_list = exes;
+        let s = self.ui.global::<AppState>();
+        s.set_apps(ModelRc::new(VecModel::from(items)));
     }
 
     // menus
@@ -818,18 +1103,35 @@ impl App {
     fn menu_items(&self, m: &Menu) -> Vec<tray::Item> {
         use tray::{item, Item, SEP};
         match m {
-            Menu::Tray => vec![
-                Item {
+            Menu::Tray => {
+                let mut v = Vec::new();
+                // who is listening right now, with their icons
+                let users = apps::mic_users();
+                if !users.is_empty() {
+                    v.push(Item { disabled: true, ..item(M_MIC_USER - 1, tr(k::MENU_LISTENING)) });
+                    for (i, u) in users.iter().take(12).enumerate() {
+                        let icon = apps::icon_rgba(&u.path, false).and_then(|r| apps::menu_bitmap(&r));
+                        v.push(Item { icon, ..item(M_MIC_USER + i, u.name.clone()) });
+                    }
+                    v.push(item(SEP, ""));
+                }
+                v.push(Item {
                     disabled: !self.has_mic,
                     ..item(M_TOGGLE, if self.muted { tr(k::MENU_UNMUTE) } else { tr(k::MENU_MUTE) })
-                },
-                item(SEP, ""),
-                Item { checked: self.cfg.overlay.enabled, ..item(M_OVERLAY, tr(k::OVERLAY)) },
-                Item { checked: self.cfg.overlay.locked, disabled: !self.cfg.overlay.enabled, ..item(M_LOCK, tr(k::ACT_LOCK)) },
-                item(SEP, ""),
-                Item { bold: true, ..item(M_OPEN, tr(k::MENU_OPEN)) },
-                item(M_QUIT, tr(k::QUIT)),
-            ],
+                });
+                v.push(item(SEP, ""));
+                v.push(Item { checked: self.cfg.overlay.enabled, ..item(M_OVERLAY, tr(k::OVERLAY)) });
+                v.push(Item { checked: self.cfg.overlay.locked, disabled: !self.cfg.overlay.enabled, ..item(M_LOCK, tr(k::ACT_LOCK)) });
+                if self.cable_in.is_some() {
+                    v.push(item(SEP, ""));
+                    v.push(Item { checked: self.cfg.studio.voice_on, ..item(M_VOICE, tr(k::VOICE_CHANGER)) });
+                    v.push(Item { checked: self.cfg.studio.apps_on, ..item(M_APPS, tr(k::APPS_TO_MIC)) });
+                }
+                v.push(item(SEP, ""));
+                v.push(Item { bold: true, ..item(M_OPEN, tr(k::MENU_OPEN)) });
+                v.push(item(M_QUIT, tr(k::QUIT)));
+                v
+            }
             Menu::Overlay => vec![
                 Item { checked: self.cfg.overlay.locked, ..item(M_LOCK, tr(k::LOCK)) },
                 item(M_HIDE_OVERLAY, tr(k::MENU_HIDE_OVERLAY)),
@@ -862,6 +1164,9 @@ impl App {
                 self.show_window();
             }
             M_QUIT => self.quit(),
+            M_VOICE => self.set_bool("voice-on", !self.cfg.studio.voice_on),
+            M_APPS => self.set_bool("apps-on", !self.cfg.studio.apps_on),
+            id if id >= M_MIC_USER => open_url("ms-settings:privacy-microphone"),
             _ => {}
         }
     }
@@ -924,6 +1229,11 @@ fn wire(ui: &AppWindow) {
     s.on_reset_overlay(|| dispatch(Cmd::ResetOverlay));
     s.on_open_taskbar_settings(|| dispatch(Cmd::TaskbarSettings));
     s.on_quit(|| dispatch(Cmd::Quit));
+    s.on_install_cable(|| dispatch(Cmd::InstallCable));
+    s.on_open_cable_page(|| dispatch(Cmd::CablePage));
+    s.on_pick_preset(|i| dispatch(Cmd::Preset(i.max(0) as usize)));
+    s.on_toggle_app(|i| dispatch(Cmd::ToggleApp(i.max(0) as usize)));
+    s.on_refresh_apps(|| dispatch(Cmd::RefreshApps));
     ui.window().on_close_requested(|| {
         dispatch(Cmd::WindowClosed);
         slint::CloseRequestResponse::HideWindow
@@ -957,6 +1267,17 @@ pub fn run() {
     input::start();
     let overlay = overlay::Overlay::new(&cfg.overlay, false);
     let tray = tray::Tray::new(host, cfg.tray_style, false);
+    let engine = engine::Engine::new(engine::Settings {
+        voice_on: false,
+        voice: cfg.studio.params(),
+        apps_on: false,
+        apps_mode: 0,
+        apps: Vec::new(),
+        apps_vol: 1.0,
+        monitor: false,
+        muted: false,
+        source: None,
+    });
 
     let app = App {
         ui: ui.clone_strong(),
@@ -975,6 +1296,13 @@ pub fn run() {
         window_styled: false,
         targets: Vec::new(),
         ticks: 0,
+        engine,
+        cable_in: None,
+        cable_out: None,
+        cable_status: 0,
+        dev_sig: String::new(),
+        app_list: Vec::new(),
+        icon_cache: Default::default(),
     };
     APP.with(|a| *a.borrow_mut() = Some(app));
     dispatch(Cmd::Init(!tray_start));

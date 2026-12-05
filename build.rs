@@ -58,6 +58,31 @@ fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     println!("cargo:rerun-if-changed=i18n/strings.txt");
     gen_strings(&out);
+    println!("cargo:rerun-if-changed=vendor/signalsmith");
+    let windows = std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let mut cc = cc::Build::new();
+    cc.cpp(true)
+        .std("c++14")
+        .opt_level(3)
+        .include("vendor/signalsmith")
+        .file("vendor/signalsmith/hush_stretch.cpp")
+        .warnings(false);
+    if windows {
+        // no libstdc++ / winpthread dlls next to the exe
+        cc.cpp_link_stdlib(None);
+        println!("cargo:rustc-link-arg=-static");
+        println!("cargo:rustc-link-arg=-static-libgcc");
+        println!("cargo:rustc-link-arg=-static-libstdc++");
+        let gxx = cc.get_compiler();
+        if let Ok(o) = std::process::Command::new(gxx.path()).arg("-print-file-name=libstdc++.a").output() {
+            let p = PathBuf::from(String::from_utf8_lossy(&o.stdout).trim().to_string());
+            if let Some(d) = p.parent() {
+                println!("cargo:rustc-link-search=native={}", d.display());
+            }
+        }
+        println!("cargo:rustc-link-lib=static=stdc++");
+    }
+    cc.compile("hush_stretch");
     slint_build::compile_with_config(
         "ui/app.slint",
         slint_build::CompilerConfiguration::new().with_include_paths(vec![out.clone()]),

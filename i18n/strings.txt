@@ -930,3 +930,463 @@ ko 네온
 de Neon
 es Neón
 uk Неон
+
+@act_voice
+ru Смена голоса
+en Voice changer
+zh 变声器
+ja ボイスチェンジャー
+ko 음성 변조
+de Stimmverzerrer
+es Cambiador de voz
+uk Зміна голосу
+
+@act_voice_hint
+ru Вкл и выкл смену голоса
+en Turns the voice changer on and off
+zh 开关变声器
+ja ボイスチェンジャーのオン/オフ
+ko 음성 변조 켜기/끄기
+de Stimmverzerrer an und aus
+es Activa o desactiva el cambiador de voz
+uk Вмикає і вимикає зміну голосу
+
+@act_apps
+ru Звук прог в микро
+en App sound to mic
+zh 应用声音进麦克风
+ja アプリ音をマイクへ
+ko 앱 소리를 마이크로
+de App-Sound ins Mikro
+es Sonido de apps al micro
+uk Звук програм у мікро
+
+@act_apps_hint
+ru Вкл и выкл звук прог в микро
+en Turns app sound in the mic on and off
+zh 开关应用声音输入
+ja アプリ音の送信をオン/オフ
+ko 앱 소리 전송 켜기/끄기
+de App-Sound im Mikro an und aus
+es Activa o desactiva el sonido de apps
+uk Вмикає і вимикає звук програм у мікро
+
+@menu_listening
+ru Сейчас слушают микрофон
+en Using the mic right now
+zh 正在使用麦克风
+ja 現在マイクを使用中
+ko 지금 마이크 사용 중
+de Nutzen gerade das Mikro
+es Usando el micro ahora
+uk Зараз слухають мікрофон
+
+@voice_changer
+ru Смена голоса
+en Voice changer
+zh 变声器
+ja ボイスチェンジャー
+ko 음성 변조
+de Stimmverzerrer
+es Cambiador de voz
+uk Зміна голосу
+
+@apps_to_mic
+ru Звук прог в микро
+en App sound to mic
+zh 应用声音进麦克风
+ja アプリ音をマイクへ
+ko 앱 소리를 마이크로
+de App-Sound ins Mikro
+es Sonido de apps al micro
+uk Звук програм у мікро
+
+@sound_page
+ru Звук
+en Sound
+zh 声音
+ja サウンド
+ko 소리
+de Sound
+es Sonido
+uk Звук
+
+@preset_0
+ru Девушка
+en Girl
+zh 女声
+ja 女性
+ko 여자
+de Frau
+es Chica
+uk Дівчина
+
+@preset_1
+ru Мягкая
+en Soft girl
+zh 温柔女声
+ja やわらか
+ko 부드러운
+de Sanft
+es Suave
+uk М'яка
+
+@preset_2
+ru Аниме
+en Anime
+zh 动漫
+ja アニメ
+ko 애니
+de Anime
+es Anime
+uk Аніме
+
+@preset_3
+ru Парень
+en Guy
+zh 男声
+ja 男性
+ko 남자
+de Mann
+es Chico
+uk Хлопець
+
+@preset_4
+ru Ребёнок
+en Kid
+zh 小孩
+ja 子ども
+ko 아이
+de Kind
+es Niño
+uk Дитина
+
+@preset_5
+ru Демон
+en Demon
+zh 恶魔
+ja 悪魔
+ko 악마
+de Dämon
+es Demonio
+uk Демон
+
+@preset_6
+ru Робот
+en Robot
+zh 机器人
+ja ロボット
+ko 로봇
+de Roboter
+es Robot
+uk Робот
+
+@custom
+ru Свой
+en Custom
+zh 自定义
+ja カスタム
+ko 사용자
+de Eigene
+es Propio
+uk Свій
+
+@cable_title
+ru Виртуальный микрофон
+en Virtual mic
+zh 虚拟麦克风
+ja 仮想マイク
+ko 가상 마이크
+de Virtuelles Mikro
+es Micro virtual
+uk Віртуальний мікрофон
+
+@cable_text
+ru Нужен бесплатный драйвер VB-CABLE. Ставится один раз.
+en Needs the free VB-CABLE driver. One time setup.
+zh 需要免费的 VB-CABLE 驱动，只需安装一次。
+ja 無料の VB-CABLE ドライバーが必要です。インストールは一度だけ。
+ko 무료 VB-CABLE 드라이버가 필요해요. 한 번만 설치하면 돼요.
+de Braucht den kostenlosen VB-CABLE-Treiber. Einmalig.
+es Necesita el driver gratuito VB-CABLE. Se instala una vez.
+uk Потрібен безкоштовний драйвер VB-CABLE. Ставиться один раз.
+
+@cable_install
+ru Установить
+en Install
+zh 安装
+ja インストール
+ko 설치
+de Installieren
+es Instalar
+uk Встановити
+
+@cable_downloading
+ru Скачиваю
+en Downloading
+zh 正在下载
+ja ダウンロード中
+ko 다운로드 중
+de Lade herunter
+es Descargando
+uk Завантажую
+
+@cable_installing
+ru Подтверди установку драйвера
+en Confirm the driver install
+zh 请确认安装驱动
+ja ドライバーのインストールを許可してください
+ko 드라이버 설치를 허용하세요
+de Treiberinstallation bestätigen
+es Confirma la instalación del driver
+uk Підтверди встановлення драйвера
+
+@cable_failed
+ru Не вышло. Попробуй ещё раз или скачай с сайта
+en Didn't work. Try again or get it from the site
+zh 失败了。重试或从官网下载
+ja 失敗しました。もう一度試すかサイトから入手
+ko 실패했어요. 다시 하거나 사이트에서 받으세요
+de Hat nicht geklappt. Nochmal oder von der Seite laden
+es No funcionó. Reintenta o bájalo del sitio
+uk Не вийшло. Спробуй ще або скачай з сайту
+
+@cable_cancelled
+ru Установка отменена
+en Install cancelled
+zh 安装已取消
+ja インストールがキャンセルされました
+ko 설치가 취소됐어요
+de Installation abgebrochen
+es Instalación cancelada
+uk Встановлення скасовано
+
+@cable_reboot
+ru Готово. Если не появился, перезагрузи ПК
+en Done. If it doesn't show up, restart the PC
+zh 完成。如果没出现，请重启电脑
+ja 完了。表示されない場合は PC を再起動
+ko 완료. 안 보이면 PC를 재시작하세요
+de Fertig. Falls es fehlt, PC neu starten
+es Listo. Si no aparece, reinicia el PC
+uk Готово. Якщо не з'явився, перезавантаж ПК
+
+@cable_site
+ru Сайт
+en Site
+zh 官网
+ja サイト
+ko 사이트
+de Seite
+es Sitio
+uk Сайт
+
+@voice_hint
+ru Друзья слышат тебя другим голосом
+en Friends hear you with another voice
+zh 朋友听到的是另一种声音
+ja 相手には別の声で聞こえます
+ko 친구들에게 다른 목소리로 들려요
+de Freunde hören dich mit anderer Stimme
+es Tus amigos te oyen con otra voz
+uk Друзі чують тебе іншим голосом
+
+@pitch
+ru Тон
+en Pitch
+zh 音调
+ja ピッチ
+ko 음높이
+de Tonhöhe
+es Tono
+uk Тон
+
+@pitch_hint
+ru Выше или ниже, в полутонах
+en Higher or lower, in semitones
+zh 升高或降低，单位半音
+ja 高く・低く（半音単位）
+ko 높게 또는 낮게, 반음 단위
+de Höher oder tiefer, in Halbtönen
+es Más agudo o grave, en semitonos
+uk Вище чи нижче, у півтонах
+
+@formant
+ru Тембр
+en Timbre
+zh 音色
+ja 声質
+ko 음색
+de Klangfarbe
+es Timbre
+uk Тембр
+
+@formant_hint
+ru Выше звучит легче и меньше, ниже массивнее
+en Up sounds smaller and lighter, down sounds bigger
+zh 调高更轻更小，调低更厚重
+ja 上げると小柄で軽く、下げると大きく
+ko 올리면 가볍고 작게, 내리면 묵직하게
+de Hoch klingt kleiner, tief klingt größer
+es Arriba suena más ligero, abajo más grande
+uk Вище звучить легше, нижче масивніше
+
+@breath
+ru Дыхание
+en Breath
+zh 气声
+ja 息っぽさ
+ko 숨소리
+de Hauch
+es Aire
+uk Дихання
+
+@breath_hint
+ru Воздушность, как у женского голоса
+en Airiness, like in female voices
+zh 气息感，像女声那样
+ja 女性の声のような息っぽさ
+ko 여자 목소리 같은 숨결
+de Luftigkeit wie bei Frauenstimmen
+es Aire en la voz, como en voces femeninas
+uk Повітряність, як у жіночого голосу
+
+@brightness
+ru Яркость
+en Brightness
+zh 明亮度
+ja 明るさ
+ko 밝기
+de Helligkeit
+es Brillo
+uk Яскравість
+
+@monitor
+ru Слышать себя
+en Hear yourself
+zh 监听自己
+ja 自分の声を聞く
+ko 내 목소리 듣기
+de Dich selbst hören
+es Oírte
+uk Чути себе
+
+@monitor_hint
+ru В наушниках, чтобы подобрать голос
+en In headphones, to tune the voice
+zh 戴耳机调声音时用
+ja ヘッドホンで声を調整するときに
+ko 헤드폰으로 목소리를 맞출 때
+de Im Kopfhörer, zum Einstellen
+es En los auriculares, para ajustar la voz
+uk У навушниках, щоб підібрати голос
+
+@apps_hint
+ru Друзья слышат звук из выбранных прог
+en Friends hear sound from picked apps
+zh 朋友能听到所选应用的声音
+ja 選んだアプリの音が相手に聞こえます
+ko 친구들이 고른 앱 소리를 들어요
+de Freunde hören den Sound gewählter Apps
+es Tus amigos oyen el sonido de las apps elegidas
+uk Друзі чують звук із вибраних програм
+
+@opt_picked
+ru Выбранные
+en Picked
+zh 所选
+ja 選択
+ko 선택
+de Gewählte
+es Elegidas
+uk Вибрані
+
+@opt_all_sound
+ru Весь звук
+en Everything
+zh 全部
+ja すべて
+ko 전체
+de Alles
+es Todo
+uk Весь звук
+
+@apps_mode
+ru Откуда
+en From
+zh 来源
+ja 対象
+ko 대상
+de Quelle
+es Origen
+uk Звідки
+
+@apps_mode_hint
+ru Весь звук, кроме дискорда и других войс-чатов
+en Everything except Discord and other voice chats
+zh 除 Discord 和其他语音聊天外的全部声音
+ja Discord などのボイスチャット以外すべて
+ko 디스코드와 다른 음성 채팅을 뺀 모든 소리
+de Alles außer Discord und anderen Voice-Chats
+es Todo menos Discord y otros chats de voz
+uk Весь звук, крім діскорду й інших войс-чатів
+
+@apps_empty
+ru Сейчас ничего не играет
+en Nothing is playing right now
+zh 当前没有声音
+ja 今は何も再生されていません
+ko 지금 재생 중인 게 없어요
+de Gerade läuft nichts
+es Ahora no suena nada
+uk Зараз нічого не грає
+
+@apps_vol
+ru Громкость
+en Volume
+zh 音量
+ja 音量
+ko 볼륨
+de Lautstärke
+es Volumen
+uk Гучність
+
+@quiet
+ru не играет
+en quiet
+zh 未播放
+ja 再生なし
+ko 재생 안 함
+de still
+es sin sonido
+uk не грає
+
+@make_default
+ru Микрофон по умолчанию
+en Default mic
+zh 设为默认麦克风
+ja 既定のマイクにする
+ko 기본 마이크로
+de Als Standardmikro
+es Micro predeterminado
+uk Мікрофон за замовчуванням
+
+@make_default_hint
+ru Дискорд и игры подхватят сами. Иначе выбери CABLE Output в их настройках голоса
+en Discord and games pick it up on their own. Otherwise choose CABLE Output in their voice settings
+zh Discord 和游戏会自动使用。否则请在语音设置中选择 CABLE Output
+ja Discord やゲームが自動で使います。そうでなければ音声設定で CABLE Output を選択
+ko 디스코드와 게임이 알아서 써요. 아니면 음성 설정에서 CABLE Output을 고르세요
+de Discord und Spiele nehmen es automatisch. Sonst CABLE Output in deren Spracheinstellungen wählen
+es Discord y los juegos lo usan solos. Si no, elige CABLE Output en sus ajustes de voz
+uk Діскорд та ігри підхоплять самі. Інакше вибери CABLE Output у їхніх налаштуваннях голосу
+
+@sound_help
+ru Голос и звук прог идут через виртуальный микрофон. Выключишь всё, и Hush вернёт обычный микро.
+en Voice and app sound go through the virtual mic. Turn both off and Hush puts your usual mic back.
+zh 声音和应用音频经过虚拟麦克风。全部关闭后 Hush 会恢复原来的麦克风。
+ja 声とアプリ音は仮想マイクを通ります。両方オフにすると Hush が元のマイクに戻します。
+ko 목소리와 앱 소리는 가상 마이크를 거쳐요. 둘 다 끄면 Hush가 원래 마이크로 돌려놔요.
+de Stimme und App-Sound laufen übers virtuelle Mikro. Beides aus, und Hush stellt dein Mikro zurück.
+es La voz y el sonido de apps pasan por el micro virtual. Apaga ambos y Hush vuelve a tu micro.
+uk Голос і звук програм ідуть через віртуальний мікрофон. Вимкнеш усе, і Hush поверне звичайний мікро.

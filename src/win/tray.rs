@@ -2,6 +2,7 @@ use super::sys::*;
 use crate::i18n::{k, tr};
 use crate::icons;
 use windows::Win32::Foundation::*;
+use windows::Win32::Graphics::Gdi::HBITMAP;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
@@ -116,14 +117,15 @@ impl Tray {
 
 pub struct Item {
     pub id: usize,
-    pub text: &'static str,
+    pub text: std::borrow::Cow<'static, str>,
     pub checked: bool,
     pub disabled: bool,
     pub bold: bool,
+    pub icon: Option<HBITMAP>,
 }
 
-pub fn item(id: usize, text: &'static str) -> Item {
-    Item { id, text, checked: false, disabled: false, bold: false }
+pub fn item(id: usize, text: impl Into<std::borrow::Cow<'static, str>>) -> Item {
+    Item { id, text: text.into(), checked: false, disabled: false, bold: false, icon: None }
 }
 
 pub const SEP: usize = 0;
@@ -138,7 +140,7 @@ pub fn popup(host: HWND, items: &[Item]) -> usize {
                 let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
                 continue;
             }
-            let w = wide(it.text);
+            let w = wide(&it.text);
             let mut f = MF_STRING;
             if it.checked {
                 f |= MF_CHECKED;
@@ -149,6 +151,15 @@ pub fn popup(host: HWND, items: &[Item]) -> usize {
             let _ = AppendMenuW(m, f, it.id, windows::core::PCWSTR(w.as_ptr()));
             if it.bold {
                 let _ = SetMenuDefaultItem(m, it.id as u32, 0);
+            }
+            if let Some(b) = it.icon {
+                let mii = MENUITEMINFOW {
+                    cbSize: std::mem::size_of::<MENUITEMINFOW>() as u32,
+                    fMask: MIIM_BITMAP,
+                    hbmpItem: b,
+                    ..Default::default()
+                };
+                let _ = SetMenuItemInfoW(m, it.id as u32, false, &mii);
             }
             strs.push(w);
         }

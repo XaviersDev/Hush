@@ -26,6 +26,8 @@ pub const WM_REC_CANCEL: u32 = WM_APP + 8;
 pub const WM_REC_CLEAR: u32 = WM_APP + 9;
 /// Sent by the installer. wParam 1 = turn the mic back on before quitting.
 pub const WM_EXIT: u32 = WM_APP + 10;
+pub const WM_CABLE: u32 = WM_APP + 11;
+pub const WM_ENGINE: u32 = WM_APP + 12;
 
 static HOST: AtomicIsize = AtomicIsize::new(0);
 

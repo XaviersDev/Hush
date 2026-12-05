@@ -119,16 +119,18 @@ pub fn vk_name(vk: u16) -> String {
     }
 }
 
-pub const ACTIONS: usize = 6;
+pub const ACTIONS: usize = 8;
 pub const A_TOGGLE: usize = 0;
 pub const A_PTT: usize = 1;
 pub const A_OVERLAY: usize = 2;
 pub const A_LOCK: usize = 3;
 pub const A_WINDOW: usize = 4;
 pub const A_MENU: usize = 5;
+pub const A_VOICE: usize = 6;
+pub const A_APPS: usize = 7;
 
 pub fn action_title(i: usize) -> &'static str {
-    tr([k::ACT_TOGGLE, k::ACT_PTT, k::OVERLAY, k::ACT_LOCK, k::ACT_WINDOW, k::ACT_MENU][i])
+    tr([k::ACT_TOGGLE, k::ACT_PTT, k::OVERLAY, k::ACT_LOCK, k::ACT_WINDOW, k::ACT_MENU, k::ACT_VOICE, k::ACT_APPS][i])
 }
 
 pub fn action_hint(i: usize) -> &'static str {
@@ -136,6 +138,8 @@ pub fn action_hint(i: usize) -> &'static str {
         A_PTT => tr(k::ACT_PTT_HINT),
         A_OVERLAY => tr(k::ACT_OVERLAY_HINT),
         A_MENU => tr(k::ACT_MENU_HINT),
+        A_VOICE => tr(k::ACT_VOICE_HINT),
+        A_APPS => tr(k::ACT_APPS_HINT),
         _ => "",
     }
 }

@@ -134,6 +134,38 @@ fn work_area() -> RECT {
     r
 }
 
+fn monitor_info(m: HMONITOR) -> Option<(String, RECT)> {
+    unsafe {
+        let mut mi = MONITORINFOEXW::default();
+        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(m, &mut mi as *mut _ as *mut MONITORINFO).as_bool() {
+            return None;
+        }
+        let n = mi.szDevice.iter().position(|&c| c == 0).unwrap_or(mi.szDevice.len());
+        Some((String::from_utf16_lossy(&mi.szDevice[..n]), mi.monitorInfo.rcMonitor))
+    }
+}
+
+fn monitor_at(p: POINT) -> (String, RECT) {
+    let m = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTONEAREST) };
+    monitor_info(m).unwrap_or_else(|| (String::new(), work_area()))
+}
+
+fn monitors() -> Vec<(String, RECT)> {
+    unsafe extern "system" fn cb(m: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
+        let v = &mut *(data.0 as *mut Vec<(String, RECT)>);
+        if let Some(i) = monitor_info(m) {
+            v.push(i);
+        }
+        TRUE
+    }
+    let mut v: Vec<(String, RECT)> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut v as *mut _ as isize));
+    }
+    v
+}
+
 impl Overlay {
     pub fn new(cfg: &config::Overlay, muted: bool) -> Self {
         unsafe {
@@ -175,39 +207,67 @@ impl Overlay {
                 shown: false,
                 drag: None,
             };
-            if !cfg.placed || !o.on_screen() {
-                o.reset();
-            }
+            o.place(cfg);
             o
         }
     }
 
-    fn on_screen(&self) -> bool {
-        if self.size < MIN || self.size > MAX {
-            return false;
-        }
-        let c = POINT { x: self.x + self.size / 2, y: self.y + self.size / 2 };
-        unsafe { !MonitorFromPoint(c, MONITOR_DEFAULTTONULL).is_invalid() }
-    }
-
-    pub fn reset(&mut self) {
+    fn corner() -> (i32, i32, i32) {
         let k = scale();
         let wa = work_area();
-        self.size = (44.0 * k).round() as i32;
+        let s = (44.0 * k).round() as i32;
         let m = (28.0 * k) as i32;
-        self.x = wa.right - self.size - m;
-        self.y = wa.bottom - self.size - m;
-        if self.shown {
+        (wa.right - s - m, wa.bottom - s - m, s)
+    }
+
+    /// Puts the overlay where the user left it, mapped onto the current
+    /// resolution. Never writes back to the config, so when a game drops the
+    /// resolution and restores it later the overlay lands on the same spot.
+    pub fn place(&mut self, cfg: &config::Overlay) {
+        let (mut x, mut y, s) = if cfg.placed && (MIN..=MAX).contains(&cfg.size) {
+            (cfg.x, cfg.y, cfg.size)
+        } else {
+            Self::corner()
+        };
+        if cfg.placed && cfg.fx >= 0.0 && cfg.fy >= 0.0 {
+            let r = monitors()
+                .into_iter()
+                .find(|(n, _)| *n == cfg.monitor)
+                .map(|(_, r)| r)
+                .unwrap_or_else(|| monitor_at(POINT { x: 0, y: 0 }).1);
+            x = r.left + (cfg.fx * (r.right - r.left) as f32).round() as i32 - s / 2;
+            y = r.top + (cfg.fy * (r.bottom - r.top) as f32).round() as i32 - s / 2;
+        }
+        // keep it fully on whatever monitor is closest
+        let r = monitor_at(POINT { x: x + s / 2, y: y + s / 2 }).1;
+        x = x.clamp(r.left, (r.right - s).max(r.left));
+        y = y.clamp(r.top, (r.bottom - s).max(r.top));
+        let mut wr = RECT::default();
+        unsafe {
+            let _ = GetWindowRect(self.hwnd, &mut wr);
+        }
+        let same = (self.x, self.y, self.size) == (x, y, s) && (wr.left, wr.top) == (x, y);
+        self.x = x;
+        self.y = y;
+        self.size = s;
+        SIZE.set(s);
+        if self.shown && !same {
             self.render();
         }
     }
 
-    pub fn fix_position(&mut self) -> bool {
-        if !self.on_screen() {
-            self.reset();
-            return true;
-        }
-        false
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    /// Monitor name and center share for the current spot.
+    pub fn anchor(&self) -> (String, f32, f32) {
+        let (name, r) = monitor_at(POINT { x: self.x + self.size / 2, y: self.y + self.size / 2 });
+        let w = (r.right - r.left).max(1) as f32;
+        let h = (r.bottom - r.top).max(1) as f32;
+        let fx = ((self.x + self.size / 2 - r.left) as f32 / w).clamp(0.0, 1.0);
+        let fy = ((self.y + self.size / 2 - r.top) as f32 / h).clamp(0.0, 1.0);
+        (name, fx, fy)
     }
 
     pub fn configure(&mut self, cfg: &config::Overlay, muted: bool, visible: bool) {
