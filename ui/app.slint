@@ -73,6 +73,11 @@ export global AppState {
     in-out property <float> tone;
     in-out property <[string]> presets;
     in-out property <[AppItem]> apps;
+    in-out property <[DeviceItem]> mics;
+    in-out property <bool> mic-open;
+    in-out property <string> my-mic;
+    in-out property <string> default-mic;
+    in-out property <bool> default-is-cable;
 
     callback toggle-mic();
     callback pick-device(int);
@@ -90,6 +95,7 @@ export global AppState {
     callback pick-preset(int);
     callback toggle-app(int);
     callback refresh-apps();
+    callback pick-mic(int);
 }
 
 global T {
@@ -1019,6 +1025,47 @@ component AppRow inherits Rectangle {
     }
 }
 
+component ValueRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <string> value;
+    in property <color> value-color: T.dim;
+    in property <bool> clickable;
+    callback clicked();
+    height: 50px;
+    if root.clickable: TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    Label {
+        x: 24px;
+        width: 165px;
+        height: root.height;
+        text: root.title;
+        hint: root.hint;
+        clicked => { root.clicked(); }
+    }
+    Text {
+        x: 24px + 165px;
+        width: root.width - 48px - 165px - (root.clickable ? 16px : 0px);
+        height: root.height;
+        text: root.value;
+        color: root.value-color;
+        font-size: 13px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.clickable: Text {
+        x: root.width - 24px - 10px;
+        height: root.height;
+        text: "›";
+        color: T.faint;
+        font-size: 18px;
+        vertical-alignment: center;
+    }
+}
+
 component SoundPage inherits Rectangle {
     property <bool> ready: AppState.cable-state == 3;
     property <length> chip-w: (root.width - 48px - 3 * 8px) / 4;
@@ -1075,6 +1122,20 @@ component SoundPage inherits Rectangle {
                 }
             }
 
+            if root.ready: ValueRow {
+                title: Tr.my-mic;
+                hint: Tr.my-mic-hint;
+                value: AppState.my-mic;
+                clickable: true;
+                clicked => { AppState.mic-open = true; }
+            }
+            if root.ready: ValueRow {
+                title: Tr.now-default;
+                hint: Tr.now-default-hint;
+                value: AppState.default-is-cable ? Tr.virtual-mic : AppState.default-mic;
+                value-color: AppState.default-is-cable ? T.accent : T.dim;
+            }
+            if root.ready: Rectangle { height: 8px; }
             SwitchRow {
                 title: Tr.voice-changer;
                 hint: Tr.voice-hint;
@@ -1187,6 +1248,16 @@ component SoundPage inherits Rectangle {
                     toggled => { AppState.toggle-app(i); }
                 }
             }
+            if AppState.apps-on: Rectangle {
+                height: tipc.preferred-height + 12px;
+                tipc := Caption {
+                    y: 4px;
+                    width: parent.width - 48px;
+                    wrap: word-wrap;
+                    color: T.accent;
+                    text: Tr.apps-tip;
+                }
+            }
             SliderRow {
                 title: Tr.apps-vol;
                 minimum: 0;
@@ -1273,6 +1344,19 @@ export component AppWindow inherits Window {
             AppState.picker-open = false;
         }
         close => { AppState.picker-open = false; }
+    }
+
+    Picker {
+        width: root.width;
+        height: root.height;
+        open: AppState.mic-open;
+        title: Tr.my-mic;
+        items: AppState.mics;
+        picked(i) => {
+            AppState.mic-open = false;
+            AppState.pick-mic(i);
+        }
+        close => { AppState.mic-open = false; }
     }
 
     Picker {

@@ -228,14 +228,19 @@ pub fn endpoints(en: &IMMDeviceEnumerator, flow: EDataFlow) -> Vec<Endpoint> {
     v
 }
 
+/// VB-CABLE endpoints. Older packs name them "CABLE Input/Output",
+/// newer ones "Speakers/Microphone (VB-Audio Virtual Cable)".
+fn is_vb_cable(name: &str) -> bool {
+    let n = name.to_lowercase().replace('_', " ");
+    n.contains("vb-audio virtual cable") || n.starts_with("cable input") || n.starts_with("cable output")
+}
+
 pub fn is_cable_in(name: &str) -> bool {
-    let n = name.to_lowercase();
-    n.contains("cable input") || (n.contains("vb-audio") && n.contains("cable") && !n.contains("output"))
+    is_vb_cable(name)
 }
 
 pub fn is_cable_out(name: &str) -> bool {
-    let n = name.to_lowercase();
-    n.contains("cable output") || (n.contains("vb-audio") && n.contains("cable") && n.contains("output"))
+    is_vb_cable(name)
 }
 
 /// (cable input render id, cable output capture id)

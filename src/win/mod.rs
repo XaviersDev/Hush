@@ -81,6 +81,7 @@ pub enum Cmd {
     Preset(usize),
     ToggleApp(usize),
     RefreshApps,
+    PickMic(usize),
 }
 
 enum Menu {
@@ -253,6 +254,7 @@ struct App {
     cable_status: usize,
     dev_sig: String,
     app_list: Vec<String>,
+    mic_ids: Vec<String>,
     icon_cache: std::collections::HashMap<String, Option<Image>>,
 }
 
@@ -448,6 +450,13 @@ impl App {
                 }
             }
             Cmd::RefreshApps => self.refresh_apps(),
+            Cmd::PickMic(i) => {
+                if let Some(id) = self.mic_ids.get(i).cloned() {
+                    self.cfg.studio.prev_mic = id;
+                    self.apply_sound();
+                    self.save_later();
+                }
+            }
         }
         None
     }
@@ -563,6 +572,11 @@ impl App {
         self.publish_devices();
         self.read_state();
         self.check_cable();
+        if !first {
+            let active = self.engine_settings().active();
+            self.sync_default(active);
+        }
+        self.publish_sound();
         let sig = sig + &self.cable_in.clone().unwrap_or_default();
         if sig != self.dev_sig {
             self.dev_sig = sig;
@@ -979,6 +993,16 @@ impl App {
         let (i, o) = engine::find_cable(&en);
         self.cable_in = i;
         self.cable_out = o;
+        // undo Windows switching speakers / mic to the new cable on install
+        if let Some((out, _)) = cable::defaults_before() {
+            use windows::Win32::Media::Audio::eRender;
+            let cur_out = engine::default_id(&en, eRender);
+            if let (Some(ci), Some(prev)) = (&self.cable_in, &out) {
+                if cur_out.as_ref() == Some(ci) && prev != ci {
+                    cable::set_default(prev);
+                }
+            }
+        }
     }
 
     fn engine_settings(&self) -> engine::Settings {
@@ -993,7 +1017,7 @@ impl App {
             apps_vol: v.apps_vol,
             monitor: v.monitor,
             muted: self.muted && self.has_mic,
-            source: (!v.prev_mic.is_empty()).then(|| v.prev_mic.clone()),
+            source: self.my_mic(),
         }
     }
 
@@ -1005,33 +1029,50 @@ impl App {
         self.publish_sound();
     }
 
-    /// While the virtual mic is in use make it the Windows default, so
-    /// Discord and games pick it up on their own. Put the old one back after.
+    /// The real mic: the one picked, else today's default if it isn't the
+    /// cable, else the most mic-looking device.
+    fn my_mic(&self) -> Option<String> {
+        let a = self.audio.as_ref()?;
+        let real: Vec<&audio::Device> = a.devices.iter().filter(|d| !engine::is_cable_out(&full_name(d)) && Some(&d.id) != self.cable_out.as_ref()).collect();
+        let v = &self.cfg.studio;
+        if let Some(d) = real.iter().find(|d| d.id == v.prev_mic) {
+            return Some(d.id.clone());
+        }
+        if let Some(d) = real.iter().find(|d| Some(&d.id) == a.default_id.as_ref()) {
+            return Some(d.id.clone());
+        }
+        let score = |d: &&&audio::Device| {
+            let n = full_name(d).to_lowercase();
+            let virt = ["voicemeeter", "vb-audio", "virtual", "steam streaming", "cable"].iter().any(|w| n.contains(w));
+            let mic = ["microphone", "mic", "микрофон", "headset", "гарнитур"].iter().any(|w| n.contains(w));
+            (!virt as i32) * 2 + mic as i32
+        };
+        real.iter().max_by_key(score).map(|d| d.id.clone())
+    }
+
+    /// The cable is the Windows default mic only while Hush feeds it.
+    /// Otherwise the real mic goes back, whoever switched it.
     fn sync_default(&mut self, active: bool) {
         let Some(out) = self.cable_out.clone() else { return };
         let Some(en) = Self::enumerator() else { return };
         let cur = engine::default_id(&en, windows::Win32::Media::Audio::eCapture);
-        let v = &mut self.cfg.studio;
-        if active && v.make_default {
-            if cur.as_deref() != Some(out.as_str()) {
+        let on_cable = cur.as_deref() == Some(out.as_str());
+        if active && self.cfg.studio.make_default {
+            if !on_cable {
                 if let Some(c) = cur {
-                    v.prev_mic = c;
+                    self.cfg.studio.prev_mic = c;
+                    self.save_later();
                 }
-                if cable::set_default(&out) {
-                    v.switched = true;
-                }
-                self.save_later();
+                cable::set_default(&out);
             }
-        } else if v.switched {
-            if !v.prev_mic.is_empty() && cur.as_deref() == Some(out.as_str()) {
-                cable::set_default(&v.prev_mic);
+        } else if on_cable {
+            if let Some(m) = self.my_mic() {
+                cable::set_default(&m);
             }
-            v.switched = false;
-            self.save_later();
         }
     }
 
-    fn publish_sound(&self) {
+    fn publish_sound(&mut self) {
         let s = self.ui.global::<AppState>();
         let v = &self.cfg.studio;
         // 0 missing, 1 downloading, 2 installing, 3 ready, 4 failed,
@@ -1058,6 +1099,36 @@ impl App {
         s.set_breath(v.breath);
         s.set_tone(v.tone);
         s.set_engine_on(self.engine.running());
+
+        // mics for the picker, and what is default right now
+        let mut items = Vec::new();
+        let mut ids = Vec::new();
+        let mine = self.my_mic();
+        let mut my_name = String::new();
+        let mut def_name = String::new();
+        if let Some(a) = &self.audio {
+            for d in &a.devices {
+                let fname = full_name(d);
+                if Some(&d.id) == a.default_id.as_ref() {
+                    def_name = fname.clone();
+                }
+                if engine::is_cable_out(&fname) || Some(&d.id) == self.cable_out.as_ref() {
+                    continue;
+                }
+                let name = dev_name(d);
+                let sub = if d.adapter == name { String::new() } else { d.adapter.clone() };
+                if Some(&d.id) == mine.as_ref() {
+                    my_name = name.clone();
+                }
+                items.push(DeviceItem { name: name.into(), sub: sub.into(), selected: Some(&d.id) == mine.as_ref(), font: "".into() });
+                ids.push(d.id.clone());
+            }
+            s.set_default_is_cable(a.default_id.is_some() && a.default_id == self.cable_out);
+        }
+        s.set_my_mic(if my_name.is_empty() { tr(k::NONE).into() } else { my_name.into() });
+        s.set_default_mic(def_name.into());
+        s.set_mics(ModelRc::new(VecModel::from(items)));
+        self.mic_ids = ids;
     }
 
     fn app_icon(&mut self, path: &str) -> Option<Image> {
@@ -1234,6 +1305,7 @@ fn wire(ui: &AppWindow) {
     s.on_pick_preset(|i| dispatch(Cmd::Preset(i.max(0) as usize)));
     s.on_toggle_app(|i| dispatch(Cmd::ToggleApp(i.max(0) as usize)));
     s.on_refresh_apps(|| dispatch(Cmd::RefreshApps));
+    s.on_pick_mic(|i| dispatch(Cmd::PickMic(i.max(0) as usize)));
     ui.window().on_close_requested(|| {
         dispatch(Cmd::WindowClosed);
         slint::CloseRequestResponse::HideWindow
@@ -1302,6 +1374,7 @@ pub fn run() {
         cable_status: 0,
         dev_sig: String::new(),
         app_list: Vec::new(),
+        mic_ids: Vec::new(),
         icon_cache: Default::default(),
     };
     APP.with(|a| *a.borrow_mut() = Some(app));

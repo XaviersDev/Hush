@@ -32,6 +32,29 @@ pub const ST_CANCELLED: usize = 5;
 
 static BUSY: AtomicBool = AtomicBool::new(false);
 
+/// Windows likes to make a freshly installed device the default one, so the
+/// user suddenly hears nothing. Remember what was default before installing
+/// and put it back once the cable shows up.
+static BEFORE: std::sync::Mutex<Option<(Option<String>, Option<String>, std::time::Instant)>> = std::sync::Mutex::new(None);
+
+/// (speakers, mic) that were default before the install, for a few minutes.
+pub fn defaults_before() -> Option<(Option<String>, Option<String>)> {
+    let b = BEFORE.lock().unwrap();
+    match &*b {
+        Some((o, m, t)) if t.elapsed() < std::time::Duration::from_secs(180) => Some((o.clone(), m.clone())),
+        _ => None,
+    }
+}
+
+fn remember_defaults() {
+    unsafe {
+        let Ok(en) = CoCreateInstance::<_, IMMDeviceEnumerator>(&MMDeviceEnumerator, None, CLSCTX_ALL) else { return };
+        let o = super::engine::default_id(&en, eRender);
+        let m = super::engine::default_id(&en, eCapture);
+        *BEFORE.lock().unwrap() = Some((o, m, std::time::Instant::now()));
+    }
+}
+
 pub fn busy() -> bool {
     BUSY.load(Ordering::SeqCst)
 }
@@ -71,7 +94,15 @@ fn work() -> usize {
     }
     let Some(setup) = find(&dir, "vbcable_setup_x64.exe") else { return ST_FAILED };
     post(WM_CABLE, ST_INSTALL, 0);
-    run_elevated(&setup, "-i -h")
+    remember_defaults();
+    let r = run_elevated(&setup, "-i -h");
+    if r == ST_DONE {
+        // restart the timer so the window covers the device showing up
+        if let Some(b) = BEFORE.lock().unwrap().as_mut() {
+            b.2 = std::time::Instant::now();
+        }
+    }
+    r
 }
 
 fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {

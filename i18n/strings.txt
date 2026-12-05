@@ -1390,3 +1390,63 @@ ko 목소리와 앱 소리는 가상 마이크를 거쳐요. 둘 다 끄면 Hush
 de Stimme und App-Sound laufen übers virtuelle Mikro. Beides aus, und Hush stellt dein Mikro zurück.
 es La voz y el sonido de apps pasan por el micro virtual. Apaga ambos y Hush vuelve a tu micro.
 uk Голос і звук програм ідуть через віртуальний мікрофон. Вимкнеш усе, і Hush поверне звичайний мікро.
+
+@apps_tip
+ru В дискорде выключи шумоподавление, эхоподавление и авторегулировку, иначе он режет всё, что не голос
+en In Discord turn off noise suppression, echo cancellation and auto gain, or it cuts everything that isn't voice
+zh 在 Discord 里关闭噪音抑制、回声消除和自动增益，否则它会切掉人声以外的声音
+ja Discord でノイズ抑制、エコー除去、自動ゲインをオフに。オンだと声以外を消します
+ko 디스코드에서 소음 억제, 에코 제거, 자동 게인을 끄세요. 안 그러면 목소리 말고는 다 잘라요
+de In Discord Rauschunterdrückung, Echounterdrückung und automatische Verstärkung aus, sonst schneidet es alles außer Stimme weg
+es En Discord desactiva la supresión de ruido, la cancelación de eco y la ganancia automática, o cortará todo lo que no sea voz
+uk У діскорді вимкни шумоподавлення, ехоподавлення й авторегулювання, інакше він ріже все, що не голос
+
+@my_mic
+ru Твой микрофон
+en Your mic
+zh 你的麦克风
+ja あなたのマイク
+ko 내 마이크
+de Dein Mikro
+es Tu micro
+uk Твій мікрофон
+
+@my_mic_hint
+ru С него Hush берёт голос. Его же возвращает по умолчанию, когда всё выключено
+en Hush takes your voice from it and puts it back as default when everything is off
+zh Hush 从这里取声音，全部关闭后恢复为默认
+ja Hush はここから声を取り、すべてオフで既定に戻します
+ko Hush가 여기서 목소리를 받고, 다 끄면 기본으로 돌려놔요
+de Hush nimmt hier deine Stimme ab und stellt es zurück, wenn alles aus ist
+es Hush toma la voz de aquí y lo vuelve a poner por defecto al apagar todo
+uk З нього Hush бере голос. Його ж повертає за замовчуванням, коли все вимкнено
+
+@now_default
+ru По умолчанию
+en Default right now
+zh 当前默认
+ja 現在の既定
+ko 지금 기본값
+de Gerade Standard
+es Predeterminado ahora
+uk За замовчуванням
+
+@now_default_hint
+ru Это слышат дс и игры, где выбрано «По умолчанию». Виртуальный стоит, только пока включены голос или звук прог
+en This is what Discord and games hear when set to Default. The virtual one is used only while voice or app sound is on
+zh Discord 和游戏选“默认”时听到的就是它。只有开启变声或应用声音时才会用虚拟麦克风
+ja Discord やゲームで「既定」を選ぶとこれが使われます。仮想マイクは声かアプリ音がオンの間だけ
+ko 디스코드와 게임에서 기본으로 두면 이게 들려요. 가상 마이크는 음성이나 앱 소리가 켜졌을 때만 써요
+de Das hören Discord und Spiele bei „Standard“. Das virtuelle nur, solange Stimme oder App-Sound an sind
+es Es lo que oyen Discord y los juegos en Predeterminado. El virtual solo mientras la voz o el sonido de apps están activos
+uk Це чують діскорд та ігри, де вибрано «За замовчуванням». Віртуальний стоїть, лише поки ввімкнені голос або звук програм
+
+@virtual_mic
+ru Виртуальный (Hush)
+en Virtual (Hush)
+zh 虚拟（Hush）
+ja 仮想（Hush）
+ko 가상 (Hush)
+de Virtuell (Hush)
+es Virtual (Hush)
+uk Віртуальний (Hush)

@@ -156,6 +156,8 @@ fn main() {
     s.set_cable_state(0);
     shot(&win, &dir, "8_sound_nocable");
     s.set_cable_state(3);
+    s.set_my_mic("Microphone (Realtek(R) Audio)".into());
+    s.set_default_is_cable(true);
     s.set_voice_on(true);
     s.set_apps_on(true);
     let ic = img(icons::render_app((22.0 * scale) as u32));
